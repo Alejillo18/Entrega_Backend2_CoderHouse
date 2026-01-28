@@ -8,8 +8,9 @@ const userSchema = new mongoose.Schema({
     password: { type: String, required: true },
     cart: { 
         type: mongoose.Schema.Types.ObjectId, 
-        ref: 'carts'
+        ref: 'CartModel'
     },
     role: { type: String, default: 'user' }
 });
-export const userModel = mongoose.model(userCollection, userSchema);
+const userModel = mongoose.model(userCollection, userSchema);
+export default userModel;
