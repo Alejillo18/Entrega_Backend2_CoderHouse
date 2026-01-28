@@ -1,0 +1,25 @@
+<div id="productos">
+    {{#each productos}}
+    <div class="card_producto">
+        <a href="/api/products/{{this.id}}/card" class="card_link">
+            <div class="container_imagen">
+                <img src="{{this.thumbnails.[0]}}" alt="{{this.title}}">
+            </div>
+            <h2 class="titulo_producto">{{this.title}}</h2>
+        </a>
+        
+        <div class="card_actions">
+            <h3 class="precio_producto">Precio: ${{this.price}}</h3>
+            <button class="btn-add-cart" onclick="agregarAlCarrito('{{this.id}}')">
+                Agregar al carrito
+            </button>
+        </div>
+    </div>
+    {{/each}}
+</div>
+
+<div class="paginacion">
+    {{#each links}}
+    <a href="{{this.link}}">{{this.text}}</a>
+    {{/each}}
+</div>

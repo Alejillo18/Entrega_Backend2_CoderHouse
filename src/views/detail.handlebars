@@ -1,0 +1,51 @@
+<div class="detail-container">
+    <div class="card-product detail-card">
+        <div class="container_imagen detail-image">
+            <img src="{{encontrado.thumbnails}}" alt="{{encontrado.title}}">
+        </div>
+        <div class="product-details">
+            <h2 class="titulo_producto detail-title">{{encontrado.title}}</h2>
+            <p class="product-category detail-category">
+                Categoría: <strong>{{encontrado.category}}</strong>
+            </p>
+            <p class="product-description detail-description">
+                {{encontrado.description}}
+            </p>
+            <div class="product-info-block">
+                <div class="product-meta-row">
+                    <p class="product-code">Código: {{encontrado.code}}</p>
+                    <p class="status-label">
+                        Estado: 
+                        {{#if encontrado.status}}
+                            <span class="status-active">Contamos con Stock</span>
+                        {{else}}
+                            <span class="status-paused">Sin Stock</span>
+                        {{/if}}
+                    </p>
+                </div>
+                <p class="product-stock detail-stock">
+                    Stock disponible: <span>{{encontrado.stock}}</span>
+                </p>
+            </div>
+        </div>
+        <div class="product-footer">
+            <h3 class="product-price">Precio: ${{encontrado.price}}</h3>
+            
+            <div class="action-buttons">
+                {{#if encontrado.status}}
+                    <button class="btn-add-cart" onclick="agregarAlCarrito('{{encontrado._id}}')">
+                        Agregar al carrito
+                    </button>
+                {{else}}
+                    <button class="btn-disabled" disabled>
+                        Sin Stock
+                    </button>
+                {{/if}}
+
+                <button onclick="history.back()" class="btn-cancel detail-back-btn">
+                    Volver
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
