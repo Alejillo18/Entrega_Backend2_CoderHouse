@@ -1,110 +1,144 @@
 import express from "express";
+import passport from "passport";
 import CartManager from "../cartManager.js";
-import CartModel from "../models/carts.model.js"
+import CartModel from "../models/carts.model.js";
+import  productModel  from "../models/products.model.js";
+import  ticketModel  from "../models/ticket.model.js";
+import { authorization } from "../middlewares/auth.middleware.js";
 
 const cartsRouter = express.Router();
 const cartManager = new CartManager(CartModel);
 
 cartsRouter.get("/", async (req, res) => {
     try {
-      const {carritos} = await cartManager.getC();
-      return res.status(200).json({ status: "success", payload: carritos, message: "Lista de carritos" });
+        const { carritos } = await cartManager.getC();
+        return res.status(200).json({ status: "success", payload: carritos });
     } catch (error) {
-      return res.status(500).json({ status: "error", message: error.message });
+        return res.status(500).json({ status: "error", message: error.message });
     }
-  });
-  
-  cartsRouter.get("/:cid", async (req, res) => {
+});
+
+cartsRouter.get("/:cid", async (req, res) => {
     try {
-      const cid = req.params.cid;
-      const {encontrado} = await cartManager.getCID(cid);
-      return res.status(200).json({ status: "success", payload: encontrado.products, message: "Lista de productos" });
+        const cid = req.params.cid;
+        const { encontrado } = await cartManager.getCID(cid);
+        return res.status(200).json({ status: "success", payload: encontrado.products });
     } catch (error) {
-      if(error.message.includes("No se encontró")) return res.status(404).json({status: "error", message: error.message})
-      return res.status(500).json({ status: "error", message: error.message });
+        const status = error.message.includes("No se encontró") ? 404 : 500;
+        return res.status(status).json({ status: "error", message: error.message });
     }
-  });
-  
-  cartsRouter.post("/", async (req, res) => {
+});
+
+cartsRouter.post("/", async (req, res) => {
     try {
-      const {carrito} = await cartManager.addC();
-      return res.status(201).json({ status: "success", payload: carrito, message: "Carrito Vacio Creado" });
+        const { carrito } = await cartManager.addC();
+        res.status(201).json({ status: "success", payload: carrito });
     } catch (error) {
-      return res.status(500).json({ status: "error", message: "No se pudo crear el carrito" });
+        res.status(500).json({ status: "error", message: error.message });
     }
-  });
-  
-  cartsRouter.post("/:cid/product/:pid", async (req, res) => {
+});
+
+cartsRouter.post("/:cid/products/:pid", 
+    passport.authenticate('current', { session: false }), 
+    authorization('user'), 
+    async (req, res) => {
     try {
-      const {cid,pid} = req.params;
-      const {quantity = 1} = req.body;
-      const carritos = (await cartManager.addProductInCart(cid, pid, quantity)).carritos;
-      return res.status(200).json({ status: "success", payload: carritos, message: `Se agrego el producto ${pid} al carrito ${cid}` });
+        const { cid, pid } = req.params;
+        const quantity = req.body?.quantity || 1;
+        const { carrito } = await cartManager.addProductInCart(cid, pid, quantity);
+        res.status(200).json({ status: "success", payload: carrito });
     } catch (error) {
-  
-    if(error.message.includes("Cantidad")) return res.status(400).json({status: "error", message: error.message})
-    if(error.message.includes("No se encontró")) return res.status(404).json({status: "error", message: error.message})
-    return res.status(500).json({ status: "error", message: error.message });
+        res.status(500).json({ status: "error", message: error.message });
     }
-  });
+});
 
-//Eliminar un producto del carrito
+cartsRouter.post("/:cid/purchase", 
+    passport.authenticate('current', { session: false }), 
+    async (req, res) => {
+    try {
+        const { cid } = req.params;
+        const { encontrado: cart } = await cartManager.getCID(cid);
+        
+        if (!cart) return res.status(404).json({ status: "error", message: "Carrito no encontrado" });
 
-cartsRouter.delete("/:cid/products/:pid", async (req,res)=>{
-  try{
-    const {cid, pid} = req.params;
-    const {carrito} = await cartManager.eliminateProduct(cid,pid)
-    res.status(200).json({status: "success",payload: carrito, message: "Se elimino correctamente el producto del carrito"})
-  } 
-  catch(error){
-    if(error.message.includes("No se encontró")){return res.status(404).json({status: "error", message: error.message})}
-    else{
-      res.status(500).json({status: "error", message: error.message})
+        let totalAmount = 0;
+        const unprocessedProducts = [];
+
+        for (const item of cart.products) {
+            const product = await productModel.findById(item.product._id);
+            
+            if (product && product.stock >= item.quantity) {
+                product.stock -= item.quantity;
+                await product.save();
+                totalAmount += product.price * item.quantity;
+            } else {
+                unprocessedProducts.push(item.product._id);
+            }
+        }
+
+        if (totalAmount > 0) {
+            await ticketModel.create({
+                code: Math.random().toString(36).substring(2, 11).toUpperCase(),
+                amount: totalAmount,
+                purchaser: req.user.user?.email || req.user.email
+            });
+        }
+
+        const remainingProducts = cart.products.filter(item => 
+            unprocessedProducts.some(id => id.toString() === item.product._id.toString())
+        );
+        
+        await cartManager.updateCart(cid, remainingProducts);
+
+        res.status(200).json({ 
+            status: "success", 
+            payload: { unprocessedProducts } 
+        });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: error.message });
     }
-  }
-})
+});
 
-//Actualizar el array completo de productos por otro
+cartsRouter.delete("/:cid/products/:pid", async (req, res) => {
+    try {
+        const { cid, pid } = req.params;
+        const { carrito } = await cartManager.eliminateProduct(cid, pid);
+        res.status(200).json({ status: "success", payload: carrito });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: error.message });
+    }
+});
 
-cartsRouter.put("/:cid", async(req,res)=>{
-  try{
-    const cid = req.params.cid;
-    const {products} = req.body;
-    const {carrito} = await cartManager.updateCart(cid,products)
-    res.status(200).json({status: "success", payload: carrito, message: "Se actualizo con exito el carrito"})
-  }
-  catch(error){
-    if(error.message.includes("No se encontró")){ res.status(404).json({status: "error", message: error.message})}
-    else{ res.status(500).json({status: "error", message: error.message})}
-  }
-})
-  
-//Actualizar la cantidad de un producto:
-cartsRouter.put("/:cid/products/:pid", async(req,res)=>{
-  try{
-    const {cid,pid} = req.params;
-    const {quantity} = req.body
-    const {carrito} = await cartManager.updateQuantity(cid,pid,quantity)
-    res.status(200).json({status: "success", payload: carrito, message: "Se actualizo con exito el carrito"})
-  }
-  catch(error){
-    if(error.message.includes("No se encontró")){ res.status(404).json({status: "error", message: error.message})}
-    else{ res.status(500).json({status: "error", message: error.message})}
-  }
-})
+cartsRouter.put("/:cid", async (req, res) => {
+    try {
+        const cid = req.params.cid;
+        const { products } = req.body;
+        const { carrito } = await cartManager.updateCart(cid, products);
+        res.status(200).json({ status: "success", payload: carrito });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: error.message });
+    }
+});
 
+cartsRouter.put("/:cid/products/:pid", async (req, res) => {
+    try {
+        const { cid, pid } = req.params;
+        const { quantity } = req.body;
+        const { carrito } = await cartManager.updateQuantity(cid, pid, quantity);
+        res.status(200).json({ status: "success", payload: carrito });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: error.message });
+    }
+});
 
-cartsRouter.delete("/:cid", async(req,res)=>{
-  try{
-    const cid = req.params.cid;
-    const {carrito} = await cartManager.deleteProductsCart(cid)
-    res.status(200).json({status: "success", payload: carrito, message: "Se eliminaron con exito todos los productos del carrito"})
-  }
-  catch(error){
-    if(error.message.includes("No se encontró")){res.status(404).json({status: "error", message: error.message})}
-    else{res.status(500).json({status: "error", message: error.message})}
-  }
-})
+cartsRouter.delete("/:cid", async (req, res) => {
+    try {
+        const cid = req.params.cid;
+        const { carrito } = await cartManager.deleteProductsCart(cid);
+        res.status(200).json({ status: "success", payload: carrito });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: error.message });
+    }
+});
 
-  
-  export default cartsRouter;
+export default cartsRouter;

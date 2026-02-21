@@ -5,7 +5,12 @@ export default class UserManager {
 
     async getUserById(id) {
         try {
-            return await this.model.findById(id).populate('cart').lean();
+            return await this.model.findById(id)
+                .populate({
+                    path: 'cart',
+                    populate: { path: 'products.product' }
+                })
+                .lean();
         } catch (error) {
             throw new Error("Error al buscar usuario: " + error.message);
         }
